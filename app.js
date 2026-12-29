@@ -65,7 +65,7 @@ async function record(btn,text){
   m.onstop=()=>{clearTimeout(recTimer);st.getTracks().forEach(t=>t.stop());mr=null;
     if(!btn.isConnected)return;
     mine=URL.createObjectURL(new Blob(parts,{type:m.mimeType}));
-    btn.textContent='Nagraj jeszcze raz';btn.classList.remove('rec');const c=$('#cmp');if(c){c.hidden=false}};
+    btn.textContent='Nagraj jeszcze raz';btn.classList.remove('rec');const c=$('#cmp');if(c){c.hidden=false;$('#ci').hidden=false}};
   m.start();btn.disabled=false;btn.textContent='Zatrzymaj nagranie';btn.classList.add('rec');
   recTimer=setTimeout(()=>mr===m&&m.stop(),15000);
 }
@@ -153,6 +153,13 @@ const act=()=>S.side||S.cur;
 function leave(){stop();if(mr){const m=mr;mr=null;try{m.stop()}catch(e){}}dropMine();if(S.side){delete S.side;save()}else if(S.cur&&!S.cur.n&&!inRun){S.cur=null;save()}inRun=false}
 let inRun=false;
 function next(){stop();if(mr){try{mr.stop()}catch(e){}}dropMine();const R=act();R.p++;save();R.p>=R.q.length?finish():run()}
+// Cofnięcie o jedną kartę: jeśli była oceniona, ocena i jej skutki znikają, a kartę robi się od nowa.
+function back(){const R=act();if(!R||!R.p)return;stop();if(mr){try{mr.stop()}catch(e){}}dropMine();
+  const c=R.q[--R.p],u=c.u;
+  if(u){if(u.s)S.srs[u.k]=u.s;else delete S.srs[u.k];R.all--;if(u.g===2)R.ok--;
+    if(u.g===0){const j=R.q.findIndex((x,i)=>i>R.p&&x.re&&x.c===c.c&&x.k===c.k&&x.i===c.i);if(j>0)R.q.splice(j,1)}
+    delete c.u}
+  save();run()}
 function quit(){inRun=false;if(!S.side&&S.cur&&!S.cur.n)S.cur=null;home()}
 function finish(){const R=act();inRun=false;
   if(R.n)S.done[R.n]=today();
@@ -162,8 +169,8 @@ function finish(){const R=act();inRun=false;
 /* ---------- karty ---------- */
 function run(){
   const R=act();if(!R||R.p>=R.q.length)return home();inRun=true;const c=R.q[R.p];
-  const shell=(body,foot)=>{app.innerHTML=`<div class="top"><div class="wrap"><button class="x" id="q" aria-label="Przerwij i wróć">×</button><div class="bar" role="img" aria-label="Karta ${R.p+1} z ${R.q.length}"><i style="width:${R.p/R.q.length*100}%"></i></div></div></div><div class="wrap card"><p class="stage">${ST[c.g]}${c.old?', powtórka':''}${c.opt?' (dla chętnych)':''}</p>${body}<p id="flash" class="err" role="status"></p></div><div class="foot wrap">${foot}</div>`;$('#q').onclick=quit;scrollTo(0,0)};
-  const tools=t=>`<div class="tools"><button id="pl">▶︎ Posłuchaj</button><button id="sl">Wolniej</button>${canRec&&t?`<button id="rc">Nagraj siebie</button><button id="cmp" hidden>Porównaj</button>`:''}</div>`;
+  const shell=(body,foot)=>{app.innerHTML=`<div class="top"><div class="wrap"><button class="x" id="q" aria-label="Przerwij i wróć">×</button><div class="bar" role="img" aria-label="Karta ${R.p+1} z ${R.q.length}"><i style="width:${R.p/R.q.length*100}%"></i></div><button class="link" id="bc" ${R.p?'':'disabled'}>‹ Cofnij</button></div></div><div class="wrap card"><p class="stage">${ST[c.g]}${c.old?', powtórka':''}${c.opt?' (dla chętnych)':''}</p>${body}<p id="flash" class="err" role="status"></p></div><div class="foot wrap">${foot}</div>`;$('#q').onclick=quit;$('#bc').onclick=()=>{unlock();back()};scrollTo(0,0)};
+  const tools=t=>`<div class="tools"><button id="pl">▶︎ Posłuchaj</button><button id="sl">Wolniej</button>${canRec&&t?`<button id="rc">Nagraj siebie</button><button id="cmp" hidden>Porównaj</button>`:''}</div>${canRec&&t?'<p class="stage" id="ci" hidden>„Porównaj” odtworzy najpierw Ciebie, potem lektora. Nagranie nie opuszcza telefonu i znika, gdy przejdziesz dalej.</p>':''}`;
   const wire=t=>{$('#pl').onclick=()=>{unlock();say(t)};$('#sl').onclick=()=>{unlock();say(t,1)};if($('#rc')){$('#rc').onclick=e=>record(e.currentTarget,t);$('#cmp').onclick=()=>compare(t)}};
   if(c.c==='listen'){const s=C.S[c.i];shell(`<p class="pt" lang="pt-PT">${esc(s.pt)}</p><p class="pl">${esc(s.pl)}</p>${tools(1)}<p class="stage">Posłuchaj, potem powtórz na głos dwa razy.</p>`,`<button class="pri" id="nx">Dalej</button>`);wire(s.pt);$('#nx').onclick=next;say(s.pt)}
   else if(c.c==='new'){const w=C.W[c.i];shell(`<p class="pt" lang="pt-PT">${esc(w.pt)}</p><p class="pl">${esc(w.pl)}</p>${tools(1)}<div class="note"><p lang="pt-PT"><b>${esc(w.ex)}</b></p><p>${esc(w.exl)}</p><button class="link" id="ex" style="justify-self:start">▶︎ Posłuchaj zdania</button></div>`,`<button class="pri" id="nx">Dalej</button>`);wire(w.say||w.pt);$('#ex').onclick=()=>{unlock();say(w.ex)};$('#nx').onclick=next;say(w.say||w.pt)}
@@ -183,8 +190,8 @@ function run(){
       if(r!=null)$(`[data-g="${r>=1.5?2:r===1?1:0}"]`).classList.add('sug');
       wire(o.say);say(o.say);
       app.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const g=+b.dataset.g;
-        if(!c.re){if(o.key[0]!=='y'&&(o.key[0]!=='e'||g<2||S.srs[o.key]))grade(o.key,g);R.all++;if(g===2)R.ok++;
-          if(g===0){let j=R.p+1;while(j<R.q.length&&R.q[j].g===c.g)j++;R.q.splice(j,0,{...c,re:1})}}
+        if(!c.re){const u={k:o.key,s:S.srs[o.key]||null,g};if(o.key[0]!=='y'&&(o.key[0]!=='e'||g<2||S.srs[o.key]))grade(o.key,g);R.all++;if(g===2)R.ok++;
+          if(g===0){let j=R.p+1;while(j<R.q.length&&R.q[j].g===c.g)j++;R.q.splice(j,0,{...c,re:1})}c.u=u}
         next()})};
     $('#sh').onclick=()=>{unlock();reveal()};
     if($('#hi'))$('#hi').onclick=e=>{$('#hint').innerHTML=`<div class="opts" lang="pt-PT">${[...new Set(o.opts)].map(x=>`<span>${esc(x)}</span>`).join('')}</div>`;e.currentTarget.disabled=true};
